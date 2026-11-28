@@ -920,7 +920,7 @@ body:has(.view.on .stx-hi) #pageTitle{visibility:hidden}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "ff-2026-11-28-1";   // keep in step with VERSION in sw.js
+const APP_VERSION = "ff-2026-11-28-2";   // keep in step with VERSION in sw.js
 const KEY = "flashfr.v2"; // fresh start (v1 data is left untouched)
 const DAY = 864e5;
 const INTERVALS = [0, 1, 2, 4, 7, 15, 30]; // days per level (Leitner)
@@ -2587,12 +2587,12 @@ function renderOverview(){
     <div class="ovx-hi"><h2>${hi}</h2><div>${esc(date)}</div></div>
     <div class="ovx-week" role="group" aria-label="This week">${ovWeek()}</div>
     <button class="ovx-rev" id="ovStudy"><span><span class="n">${due.length}</span><span class="l">${due.length===1?"card":"cards"} to review</span></span><span class="go">${due.length ? "Start studying" : "Practise anyway"}</span></button>
-    <button class="ovx-cap ${HT.fin?"fin":""}" id="ovHw"><span class="t"><b>Homework</b><span>${hwTxt}</span></span><span class="ar">${ARROW}</span></button>
+    ${HT.fin ? "" : `<button class="ovx-cap" id="ovHw"><span class="t"><b>Homework</b><span>${hwTxt}</span></span><span class="ar">${ARROW}</span></button>`}
     ${rtn ? `<button class="ovx-cap lv" id="ovLv"><span class="t"><b>Ready to level up</b><span>${rtn} word${rtn===1?"":"s"} · Match or Writing</span></span><span class="ar">${ARROW}</span></button>` : ""}
   </div>
   <button class="ov-fab" id="ovAdd" aria-label="Add a word" title="Add a word"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></button>`;
   $("#ovStudy").onclick = ()=>{ state.settings.cat = ""; state.settings.hardOnly = false; save(); refreshCatFilter(); live.study = null; goKey("study"); };   // counts every category, so study them all
-  $("#ovHw").onclick = ()=>goKey("homework");
+  if ($("#ovHw")) $("#ovHw").onclick = ()=>goKey("homework");          // hidden once today's homework is done
   $("#ovAdd").onclick = ()=>openAdd();
   if ($("#ovLv")) $("#ovLv").onclick = ()=>goLevelUp("match", rt[0].cat);
 }
