@@ -754,6 +754,12 @@ body:has(.view.on .stx-hi) #pageTitle{visibility:hidden}
 .s-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
 .lvlp{height:28px;display:inline-flex;align-items:center;padding:0 11px;border-radius:999px;border:0;background:var(--chip);color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
 .lvlp.lk{background:rgba(155,115,224,.16);color:var(--lilac-text);cursor:pointer}
+.mx-quiet{align-self:center;margin:2px 0 4px;height:38px;padding:0 16px;border-radius:999px;border:0;background:var(--chip);color:var(--muted);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.gpill{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:10px;min-width:28px;height:26px;padding:0 8px;border-radius:999px;font-size:15px;font-weight:800;letter-spacing:0;line-height:1;position:relative;top:-3px}
+.gpill.m{background:rgba(85,140,255,.18);color:#7fa6ff}
+.gpill.f{background:rgba(240,110,170,.18);color:#f08cbc}
+:root:not([data-theme="dark"]) .gpill.m{color:#2a5bd7}:root:not([data-theme="dark"]) .gpill.f{color:#c2357a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .gpill.m{color:#7fa6ff}:root:not([data-theme="light"]) .gpill.f{color:#f08cbc}}
 .lvlp.new{background:var(--lilac);color:var(--lilac-ink);box-shadow:0 4px 14px rgba(155,115,224,.3)}
 .qz-top{align-items:center}.qz-enb{margin-left:8px;height:28px;padding:0 11px;border-radius:999px;border:0;background:var(--chip);color:var(--muted);font:inherit;font-size:12px;font-weight:800;cursor:pointer;flex:0 0 auto}
 .qz-enb.on{background:var(--grad);color:var(--grad-ink)}
@@ -914,7 +920,7 @@ body:has(.view.on .stx-hi) #pageTitle{visibility:hidden}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "ff-2026-11-24-2";   // keep in step with VERSION in sw.js
+const APP_VERSION = "ff-2026-11-26-1";   // keep in step with VERSION in sw.js
 const KEY = "flashfr.v2"; // fresh start (v1 data is left untouched)
 const DAY = 864e5;
 const INTERVALS = [0, 1, 2, 4, 7, 15, 30]; // days per level (Leitner)
@@ -2488,12 +2494,12 @@ function showStudyCard(){
      <div class="flip-inner">
        <div class="face">
          ${hardSess && c.misses ? `<span class="missb">MISSED ${c.misses}×</span>` : ""}
-         <div class="w">${esc(c.fr)}</div>
+         <div class="w">${esc(c.fr)}${genderPill(c)}</div>
          <div class="pr">${c.pron ? `/${esc(c.pron)}/` : ""} <span class="spk" id="sSay" role="button" aria-label="Hear it">${SPK}</span></div>
          <div style="flex:1"></div>
          <div class="s-foot">${lvPill(c)}<span class="tf">Tap to flip ›</span></div></div>
        <div class="face back">
-         <div class="w sm">${esc(c.fr)}</div>
+         <div class="w sm">${esc(c.fr)}${genderPill(c)}</div>
          <div class="pr">${c.pron ? `/${esc(c.pron)}/` : ""} <span class="spk" id="sSay2" role="button" aria-label="Hear it again">${SPK}</span></div>
          <div class="en">${esc(c.en)} <span>· ${esc(TYPE_INFO[wordType(c)])}</span></div>
          ${c.ex ? `<div class="ex"><span class="frx">${esc(c.ex)}</span><br><span>${esc(c.exEn)}</span></div>` : ""}
@@ -2519,6 +2525,16 @@ function showStudyCard(){
   document.querySelectorAll("#flip [data-lvw]").forEach(b=>b.onclick = e=>{ e.stopPropagation(); writeWith([c]); });
   setTimeout(()=>{ if (studyCard===c && curView==="study") say(c.fr); }, 250);     // read each new card aloud
 }
+/* m / f for nouns: from le / la / un / une, or the (m) / (f) in the English for l' and les words */
+function genderOf(c){
+  if (/^conjugation/i.test(c.cat||"")) return "";
+  const fr = (c.fr||"").trim().toLowerCase().replace(/’/g,"'");
+  if (/^(le|un) /.test(fr)) return "m";
+  if (/^(la|une) /.test(fr)) return "f";
+  if (/^(l'|les )/.test(fr)){ const m = (c.en||"").match(/\((m|f)\)/i); return m ? m[1].toLowerCase() : ""; }
+  return "";
+}
+const genderPill = c => { const g = genderOf(c); return g ? `<span class="gpill ${g}" title="${g==="m"?"masculine":"feminine"}">${g}</span>` : ""; };
 const lvPill = c => isNew(c) ? `<span class="lvlp new">New</span>` : isLocked(c) ? `<button class="lvlp lk" data-lvw="1" aria-label="Level ${c.box}, locked. Write a sentence to level up">Level ${c.box} 🔒</button>` : `<span class="lvlp">Level ${c.box}</span>`;
 function writeWith(cards){ pushNav("writing"); C.mode = "words"; C.force = cards; live.create = null; go("create"); armBack(); }
 const tallyHtml = left => `<div class="tallybox"><div class="secthead"><h2 style="font-size:15px">This session</h2>${left!=null?`<span class="muted small">${left} left</span>`:""}</div><div class="tally"><div><b style="color:var(--bad)">${sess.again}</b><span>again</span></div><div><b style="color:var(--good)">${sess.got}</b><span>got it</span></div><div><b style="color:var(--accent)">${sess.easy}</b><span>easy</span></div></div></div>`;
@@ -2718,15 +2734,19 @@ function mPick(){
 /* 2. Category: studied this week */
 function mCat(){
   stopTimer();
-  const el = $("#matchArea"), rc = recentCats(), t = mMode()==="type";
+  const el = $("#matchArea"), all = recentCats(), t = mMode()==="type";
+  const rc = all.filter(e=>e.ready || e.today), quiet = all.filter(e=>!e.ready && !e.today);   // nothing to level up, not studied today
+  if (M.showQuiet) rc.push(...quiet);
   el.innerHTML = `<div class="stx">
     <div class="stx-head"><button class="hbtn" id="mcBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span></span><span></span></div>
     <div class="stx-hi"><h2>${t ? "Type it" : "Tap to match"}</h2><div>Categories you’ve studied this week</div></div>
-    ${rc.length ? `<button class="stx-go" id="mcMix"><span>Mix all studied words</span><span class="pl"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"></path></svg></span></button>
+    ${all.length ? `<button class="stx-go" id="mcMix"><span>Mix all studied words</span><span class="pl"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"></path></svg></span></button>
       <div class="stx-lbl">Studied recently</div>
       <div class="stx-rows">${rc.map(e=>`<button class="stx-row" data-mc="${esc(e.cat)}"><span class="nm"><span>${esc(e.cat===CONJ_ALL ? "Conjugations" : e.label)}</span><span class="tr"><span style="width:${Math.round(Math.min(1,(e.ready||0)/Math.max(1,e.n))*100)||6}%"></span></span></span><span class="ct">${e.ready ? "⬆ "+e.ready : e.n}</span><span class="ar">${ARROW}</span></button>`).join("")}</div>`
       : `<p class="muted center" style="margin:8px 0">Nothing studied in the last ${RECENT_DAYS} days yet. Learn a category in flash cards first.</p>`}
+    ${quiet.length ? `<button class="mx-quiet" id="mcQuiet">${M.showQuiet ? "Hide" : `+ ${quiet.length} more`} with nothing to level up</button>` : ""}
     <button class="mx-learn" id="mcLearn"><span>Learn a new category in Flash cards</span><span>›</span></button></div>`;
+  if ($("#mcQuiet")) $("#mcQuiet").onclick = ()=>{ M.showQuiet = !M.showQuiet; mCat(); };
   $("#mcBack").onclick = ()=>{ M.screen = "pick"; renderMatch(); };
   if ($("#mcMix")) $("#mcMix").onclick = ()=>{ M.cat = "__mix"; M.screen = "play"; mBegin(); };
   el.querySelectorAll("[data-mc]").forEach(b=>b.onclick = ()=>{ M.cat = b.dataset.mc; M.screen = "play"; mBegin(); });
