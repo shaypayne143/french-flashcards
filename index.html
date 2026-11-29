@@ -754,6 +754,9 @@ body:has(.view.on .stx-hi) #pageTitle{visibility:hidden}
 .s-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
 .lvlp{height:28px;display:inline-flex;align-items:center;padding:0 11px;border-radius:999px;border:0;background:var(--chip);color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
 .lvlp.lk{background:rgba(155,115,224,.16);color:var(--lilac-text);cursor:pointer}
+.stx-cont{width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 10px 8px 20px;border-radius:999px;border:1.5px solid var(--sel);background:color-mix(in srgb,var(--sel) 14%,var(--surface));color:var(--text);font:inherit;text-align:left;cursor:pointer;margin-bottom:4px}
+.stx-cont .t{flex:1;min-width:0;display:flex;flex-direction:column}.stx-cont .t b{font-size:16px}.stx-cont .t span{font-size:13px;color:var(--muted)}
+.stx-cont .ar{width:44px;height:44px;flex:0 0 44px;border-radius:999px;background:var(--grad);color:var(--grad-ink);display:flex;align-items:center;justify-content:center}
 .mx-quiet{align-self:center;margin:2px 0 4px;height:38px;padding:0 16px;border-radius:999px;border:0;background:var(--chip);color:var(--muted);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
 .gpill{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:10px;min-width:28px;height:26px;padding:0 8px;border-radius:999px;font-size:15px;font-weight:800;letter-spacing:0;line-height:1;position:relative;top:-3px}
 .gpill.m{background:rgba(85,140,255,.18);color:#7fa6ff}
@@ -920,7 +923,7 @@ body:has(.view.on .stx-hi) #pageTitle{visibility:hidden}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "ff-2026-11-28-2";   // keep in step with VERSION in sw.js
+const APP_VERSION = "ff-2026-11-29-1";   // keep in step with VERSION in sw.js
 const KEY = "flashfr.v2"; // fresh start (v1 data is left untouched)
 const DAY = 864e5;
 const INTERVALS = [0, 1, 2, 4, 7, 15, 30]; // days per level (Leitner)
@@ -2322,7 +2325,9 @@ function goBack(){
   if (k!=="overview"){ goKey("overview", {back:true}); return true; }
   return false;
 }
-window.addEventListener("popstate", ()=>{ backArmed = false; if (goBack()) armBack(); });
+window.addEventListener("popstate", ()=>{ backArmed = false;
+  if (curView==="study" && studyCard && $("#flip") && !confirm("Stop studying?\n\nYour answers so far are saved, and you can carry on later.")){ armBack(); return; }
+  if (goBack()) armBack(); });
 function goKey(k, o={}){
   const [v, m] = NAV[k] || ["overview"];
   if (hardSess !== (k==="hardprac")){ hardSess = k==="hardprac"; if (!customQueue) live.study = null; }
@@ -2391,7 +2396,26 @@ function needCards(el, min){
 
 /* ---------- STUDY ---------- */
 let studyQueue = [], studyCard = null;
-let customQueue = null, sessLabel = "", sess = {again:0, got:0, easy:0};
+let customQueue = null, sessLabel = "", sess = {again:0, got:0, easy:0}, pendingSess = null;
+/* an unfinished study session is kept (until midnight) so leaving the app or swiping back doesn't lose your place */
+function saveStudySess(){
+  if (!studyCard){ if (state.studySess){ delete state.studySess; save(); } return; }
+  state.studySess = {day:dayKey(Date.now()), ids:[studyCard.id].concat(studyQueue.map(c=>c.id)), sess:{...sess},
+    label:SV.label, cat:state.settings.cat||"", hard:!!SV.hard, hardSess:!!hardSess, sessLabel};
+  save();
+}
+function savedStudy(){
+  const S = state.studySess; if (!S || S.day !== dayKey(Date.now())) return null;
+  const cards = S.ids.map(id=>state.cards.find(c=>c.id===id)).filter(Boolean);
+  return cards.length ? {...S, cards} : null;
+}
+function resumeStudy(){
+  const S = savedStudy(); if (!S) return false;
+  state.settings.cat = S.cat; SV.hard = S.hard; save();
+  customQueue = S.cards; sessLabel = S.sessLabel || ""; pendingSess = S.sess; SV.resumeLabel = S.label;
+  live.study = null; goKey(S.hardSess ? "hardprac" : "study");
+  return true;
+}
 const sessDone = () => sess.again + sess.got + sess.easy;
 let hardSess = false;                      // Hard words practice: its own screen (no category picker), back → Hard words
 function startHard(){ const cards = hardList(); if (!cards.length){ toast("No hard words right now 👍"); return; } customQueue = shuffle(cards.slice()); sessLabel = "♥ Hard words"; live.study = null; goKey("hardprac"); }
@@ -2430,8 +2454,9 @@ function renderStudy(){
   live.study = fkey();
   const el = $("#studyArea");
   sess = {again:0, got:0, easy:0};
+  if (pendingSess){ sess = {...pendingSess}; pendingSess = null; }
   if (!customQueue && hardSess && hardList().length){ customQueue = shuffle(hardList()); sessLabel = "♥ Hard words"; }
-  if (customQueue){ studyQueue = customQueue; customQueue = null; SV.view = "card"; SV.label = sessLabel.replace(/^♥ /,""); nextStudy(); return; }
+  if (customQueue){ studyQueue = customQueue; customQueue = null; SV.view = "card"; SV.label = SV.resumeLabel || sessLabel.replace(/^♥ /,""); SV.resumeLabel = null; nextStudy(); return; }
   sessLabel = "";
   if (needCards(el,1)) return;
   if (SV.view === "card"){ studyQueue = shuffle(SV.hard ? pool().filter(c=>c.hard) : dueCards()); nextStudy(); return; }
@@ -2442,6 +2467,7 @@ function studyHome(){
   const el = $("#studyArea"), hard = SV.hard, rows = studyRows(hard), total = rows.reduce((s,r)=>s+r.n,0), max = Math.max(1, ...rows.map(r=>r.n));
   el.innerHTML = `<div class="stx">
     <div class="stx-hi"><h2>Study</h2><div>${total} ${hard ? (total===1?"hard word":"hard words") : (total===1?"card due":"cards due")} today</div></div>
+    ${(()=>{ const S = savedStudy(); return S ? `<button class="stx-cont" id="stCont"><span class="t"><b>Continue studying</b><span>${esc(S.label||"Your session")} · ${S.cards.length} left</span></span><span class="ar">${ARROW}</span></button>` : ""; })()}
     <div class="stx-sw" role="group" aria-label="Which words"><button data-sw="all" class="${hard?"":"on"}">All due</button><button data-sw="hard" class="${hard?"on hard":""}">♥ Hard words</button></div>
     <button class="stx-go ${hard?"hard":""}" id="stGo"${total?"":" disabled"}><span>${hard ? "Study hard words" : total ? "Study everything" : "Practise anyway"}</span><span class="pl"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"></path></svg></span></button>
     ${rows.length ? `<div class="stx-lbl">Categories</div><div class="stx-rows">${rows.map(r=>`<button class="stx-row" data-scat="${esc(r.cat)}"><span class="nm"><span>${esc(r.cat===CONJ_ALL ? "Conjugations" : r.label)}</span><span class="tr"><span class="${hard?"hard":""}" style="width:${Math.round(r.n/max*100)}%"></span></span></span><span class="ct">${r.n}</span><span class="ar">${ARROW}</span></button>`).join("")}</div>`
@@ -2449,6 +2475,7 @@ function studyHome(){
   </div>`;
   el.querySelectorAll("[data-sw]").forEach(b=>b.onclick = ()=>{ SV.hard = b.dataset.sw==="hard"; studyHome(); });
   $("#stGo").onclick = ()=>startStudy("");
+  if ($("#stCont")) $("#stCont").onclick = ()=>resumeStudy();
   el.querySelectorAll("[data-scat]").forEach(b=>b.onclick = ()=>startStudy(b.dataset.scat));
   conjExpand(el, `[data-scat="${CONJ_ALL}"]`, !!SV.conjOpen, ()=>{ SV.conjOpen = !SV.conjOpen; studyHome(); }, conjVerbs(hard ? hardList() : allDue()), cat=>startStudy(cat));
 }
@@ -2465,6 +2492,7 @@ const backToStudy = ()=>{ if (hardSess) return backToHard(); SV.view = "home"; s
 function nextStudy(){
   const el = $("#studyArea"); imm(true);
   studyCard = studyQueue.shift() || null;
+  saveStudySess();
   if (!studyCard){
     const did = sessDone(), catNow = state.settings.cat;
     const rdy = did && catNow ? state.cards.filter(c=>inPick(c, catNow) && dayKey(lastSeen(c))===dayKey(Date.now()) && canLevelNow(c)).length : 0;
@@ -2591,7 +2619,7 @@ function renderOverview(){
     ${rtn ? `<button class="ovx-cap lv" id="ovLv"><span class="t"><b>Ready to level up</b><span>${rtn} word${rtn===1?"":"s"} · Match or Writing</span></span><span class="ar">${ARROW}</span></button>` : ""}
   </div>
   <button class="ov-fab" id="ovAdd" aria-label="Add a word" title="Add a word"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></button>`;
-  $("#ovStudy").onclick = ()=>{ state.settings.cat = ""; state.settings.hardOnly = false; save(); refreshCatFilter(); live.study = null; goKey("study"); };   // counts every category, so study them all
+  $("#ovStudy").onclick = ()=>{ if (resumeStudy()) return; state.settings.cat = ""; state.settings.hardOnly = false; save(); refreshCatFilter(); live.study = null; goKey("study"); };   // counts every category, so study them all
   if ($("#ovHw")) $("#ovHw").onclick = ()=>goKey("homework");          // hidden once today's homework is done
   $("#ovAdd").onclick = ()=>openAdd();
   if ($("#ovLv")) $("#ovLv").onclick = ()=>goLevelUp("match", rt[0].cat);
